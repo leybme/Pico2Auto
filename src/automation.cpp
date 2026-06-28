@@ -8,7 +8,8 @@
 
 AutoTask      taskReg[MAX_TASKS];
 volatile bool gStop    = false;
-static volatile bool gRunning = false;
+static volatile bool  gRunning     = false;
+static const char*    gCurrentTask = nullptr;
 
 // ── Registry helpers ──────────────────────────────────────────────────────────
 
@@ -58,6 +59,37 @@ bool autoClr(const char* name) {
   return true;
 }
 
+bool autoRename(const char* oldName, const char* newName) {
+  if (autoFind(newName)) return false;  // new name already taken
+  AutoTask* t = autoFind(oldName);
+  if (!t) return false;
+  strncpy(t->name, newName, NAME_LEN - 1);
+  t->name[NAME_LEN - 1] = '\0';
+  upperCase(t->name);
+  return true;
+}
+
+bool autoCopy(const char* src, const char* dst) {
+  AutoTask* s = autoFind(src);
+  if (!s) return false;
+  int slot = autoNew(dst);
+  if (slot < 0) return false;
+  AutoTask* d = &taskReg[slot];
+  d->nSteps = s->nSteps;
+  memcpy(d->steps, s->steps, sizeof(AutoStep) * s->nSteps);
+  return true;
+}
+
+bool autoRemStep(const char* name, int idx) {
+  AutoTask* t = autoFind(name);
+  if (!t || idx < 0 || idx >= t->nSteps) return false;
+  for (int i = idx; i < t->nSteps - 1; i++)
+    t->steps[i] = t->steps[i + 1];
+  memset(&t->steps[t->nSteps - 1], 0, sizeof(AutoStep));
+  t->nSteps--;
+  return true;
+}
+
 bool autoAdd(const char* name, const AutoStep& s) {
   AutoTask* t = autoFind(name);
   if (!t || t->nSteps >= MAX_STEPS) return false;
@@ -65,8 +97,9 @@ bool autoAdd(const char* name, const AutoStep& s) {
   return true;
 }
 
-bool  autoRunning() { return gRunning; }
-void  autoStop()    { gStop = true; }
+bool        autoRunning()    { return gRunning; }
+void        autoStop()       { gStop = true; }
+const char* autoCurrentTask(){ return gRunning ? gCurrentTask : nullptr; }
 
 // ── Parallel execution ────────────────────────────────────────────────────────
 
@@ -170,6 +203,8 @@ static String stepDesc(const AutoStep& s) {
     case STEP_ENDLOOP: d = "ENDLOOP";  break;
     case STEP_PAR:     d = "PAR";      break;
     case STEP_ENDPAR:  d = "ENDPAR";   break;
+    case STEP_CALL:    d = "CALL "    + String(s.msg);  break;
+    case STEP_ECHO:    d = "ECHO \""  + String(s.msg) + "\""; break;
     default:           d = "?";        break;
   }
   return d;
@@ -253,6 +288,20 @@ static void execFrom(AutoTask* t, int from, int end) {
 
       case STEP_ENDPAR:
         i++; break;   // normally consumed by STEP_PAR handler
+
+      case STEP_CALL: {
+        AutoTask* sub = autoFind(s.msg);
+        if (sub && sub->nSteps > 0) {
+          execFrom(sub, 0, sub->nSteps);
+        } else {
+          Serial.println("[ERR] CALL: task not found: " + String(s.msg));
+        }
+        i++; break;
+      }
+
+      case STEP_ECHO:
+        Serial.println("[ECHO] " + String(s.msg));
+        i++; break;
     }
   }
 }
@@ -261,10 +310,12 @@ static void execFrom(AutoTask* t, int from, int end) {
 
 static void vAutoTask(void* arg) {
   auto* t = static_cast<AutoTask*>(arg);
+  gCurrentTask = t->name;
   Serial.println(String("[START] ") + t->name +
                  " (" + String(t->nSteps) + " steps)");
   execFrom(t, 0, t->nSteps);
-  gRunning = false;
+  gRunning     = false;
+  gCurrentTask = nullptr;
   Serial.println(String(gStop ? "[ABORT] " : "[DONE] ") + t->name);
   vTaskDelete(nullptr);
 }

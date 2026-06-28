@@ -72,6 +72,8 @@ static const char* stepTypeName(StepType t) {
     case STEP_ENDLOOP: return "ENDLOOP";
     case STEP_PAR:     return "PAR";
     case STEP_ENDPAR:  return "ENDPAR";
+    case STEP_CALL:    return "CALL";
+    case STEP_ECHO:    return "ECHO";
     default:           return "?";
   }
 }
@@ -99,6 +101,12 @@ static void showTask(AutoTask* t) {
       case STEP_LOOP:
         line += " x" + String(s.loopN);
         break;
+      case STEP_CALL:
+        line += " " + String(s.msg);
+        break;
+      case STEP_ECHO:
+        line += " \"" + String(s.msg) + "\"";
+        break;
       default: break;
     }
     Serial.println(line);
@@ -110,15 +118,18 @@ static void printHelp() {
     "\n=== COMMANDS ===\n"
     "HELP                                  show this help\n"
     "LIST                                  list all tasks\n"
-    "SHOW  <task>                          show steps of a task\n"
-    "RUN   <task>                          execute a task\n"
+    "SHOW    <task>                         show steps of a task\n"
+    "RUN     <task>                         execute a task\n"
     "STOP                                  abort running task\n"
-    "STATUS                                idle / running?\n"
+    "STATUS                                idle / running (shows task name)\n"
     "POS                                   servo positions (degrees)\n"
     "\n--- Task editing ---\n"
-    "NEW   <task>                          create empty task\n"
-    "DEL   <task>                          delete task\n"
-    "CLR   <task>                          clear all steps\n"
+    "NEW     <task>                         create empty task\n"
+    "DEL     <task>                         delete task\n"
+    "CLR     <task>                         clear all steps\n"
+    "RENAME  <old> <new>                    rename a task\n"
+    "COPY    <src> <dst>                    duplicate a task\n"
+    "REMSTEP <task> <idx>                   remove step at index\n"
     "\n--- Add steps (appended in order) ---\n"
     "ADD <task> MOVE <1-3> <deg> [BACK <deg>] [RPM <spd>] [RPT <n|0=inf>]\n"
     "ADD <task> DIG  <gpio_pin> <0|1>\n"
@@ -127,6 +138,8 @@ static void printHelp() {
     "ADD <task> ENDLOOP\n"
     "ADD <task> PAR                        begin parallel block\n"
     "ADD <task> ENDPAR                     end  parallel block\n"
+    "ADD <task> CALL  <other_task>         call another task inline\n"
+    "ADD <task> ECHO  <message>            print message during run\n"
     "\n--- Servo config ---\n"
     "MINUS <1-3> <us>                      min pulse width for 0°  (default 544)\n"
     "MAXUS <1-3> <us>                      max pulse width for 180° (default 2400)\n"
@@ -164,7 +177,12 @@ static void handleCommand(const String& raw) {
   if (cmd == "HELP")   { printHelp(); return; }
 
   if (cmd == "STATUS") {
-    Serial.println(autoRunning() ? "[RUNNING]" : "[IDLE]");
+    if (autoRunning()) {
+      const char* t = autoCurrentTask();
+      Serial.println(t ? "[RUNNING] task=" + String(t) : "[RUNNING]");
+    } else {
+      Serial.println("[IDLE]");
+    }
     return;
   }
 
@@ -214,6 +232,28 @@ static void handleCommand(const String& raw) {
     return;
   }
 
+  if (cmd == "RENAME" && n >= 3) {
+    bool ok = autoRename(tok[1].c_str(), tok[2].c_str());
+    if (ok) Serial.println("[OK] Renamed to " + tok[2].toUpperCase());
+    else    Serial.println("[ERR] Not found or new name already exists");
+    return;
+  }
+
+  if (cmd == "COPY" && n >= 3) {
+    bool ok = autoCopy(tok[1].c_str(), tok[2].c_str());
+    if (ok) Serial.println("[OK] Copied to " + tok[2].toUpperCase());
+    else    Serial.println("[ERR] Source not found, destination exists, or registry full");
+    return;
+  }
+
+  if (cmd == "REMSTEP" && n >= 3) {
+    int idx = tok[2].toInt();
+    bool ok = autoRemStep(tok[1].c_str(), idx);
+    if (ok) Serial.println("[OK] Step " + tok[2] + " removed");
+    else    Serial.println("[ERR] Task not found or index out of range");
+    return;
+  }
+
   // ── Servo config ─────────────────────────────────────────────────────────
   if (cmd == "MINUS" && n >= 3) {   // set min pulse width (us) for 0°
     int sid = tok[1].toInt();
@@ -256,6 +296,19 @@ static void handleCommand(const String& raw) {
     if (type == "PAR")     { s.type = STEP_PAR;    ok = true; }
     else if (type == "ENDPAR")   { s.type = STEP_ENDPAR;  ok = true; }
     else if (type == "ENDLOOP")  { s.type = STEP_ENDLOOP; ok = true; }
+    else if (type == "CALL" && n >= 4) {
+      s.type = STEP_CALL;
+      String name = tok[3]; name.toUpperCase();
+      name.substring(0, NAME_LEN - 1).toCharArray(s.msg, NAME_LEN);
+      ok = true;
+    }
+    else if (type == "ECHO" && n >= 4) {
+      s.type = STEP_ECHO;
+      String msg = tok[3];
+      for (int i = 4; i < n; i++) msg += " " + tok[i];
+      msg.substring(0, NAME_LEN - 1).toCharArray(s.msg, NAME_LEN);
+      ok = true;
+    }
     else if (type == "LOOP" && n >= 4) {
       s.type = STEP_LOOP; s.loopN = (uint8_t)tok[3].toInt(); ok = true;
     }

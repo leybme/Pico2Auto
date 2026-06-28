@@ -49,7 +49,7 @@ pio device monitor -b 115200
 | `HELP` | Show all commands |
 | `LIST` | List task names and step counts |
 | `SHOW <task>` | Print every step of a task |
-| `STATUS` | Idle / Running |
+| `STATUS` | Idle / Running (shows task name when running) |
 | `POS` | Current servo positions in degrees |
 | `RUN <task>` | Execute a task |
 | `STOP` | Abort the running task |
@@ -63,6 +63,9 @@ pio device monitor -b 115200
 | `NEW <task>` | Create empty task (name auto-uppercased) |
 | `DEL <task>` | Delete task |
 | `CLR <task>` | Clear all steps |
+| `RENAME <old> <new>` | Rename a task |
+| `COPY <src> <dst>` | Duplicate a task under a new name |
+| `REMSTEP <task> <idx>` | Remove the step at the given index (0-based) |
 
 ### Adding steps
 
@@ -74,6 +77,8 @@ ADD <task> LOOP  <n>          ← repeat the following steps n times
 ADD <task> ENDLOOP
 ADD <task> PAR                ← begin parallel block
 ADD <task> ENDPAR             ← end parallel block (waits for all moves)
+ADD <task> CALL  <other>      ← run another task inline (task chaining)
+ADD <task> ECHO  <message>    ← print a message to serial during execution
 ```
 
 **`RPT` on a MOVE step:**  

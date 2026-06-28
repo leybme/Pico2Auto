@@ -159,13 +159,65 @@ def run_tests(dev: Pico2Ctrl):
     # Custom task create / run / delete test
     print(f"\n{CYN}── Create and run a custom task{RST}")
     dev.send("NEW PYTEST")
+    dev.send("ADD PYTEST ECHO Starting PYTEST")
     dev.send("ADD PYTEST MOVE 1 45 BACK 0 RPM 90")
     dev.send("ADD PYTEST DELAY 300")
     dev.send("ADD PYTEST DIG 15 1")
     dev.send("ADD PYTEST DELAY 300")
     dev.send("ADD PYTEST DIG 15 0")
+    dev.send("ADD PYTEST ECHO Done PYTEST")
     ok = dev.send_wait("RUN PYTEST", "[DONE]", timeout_s=20)
     dev.send("DEL PYTEST")
+    if ok:
+        print(f"{GRN}  PASS{RST}")
+        passed += 1
+    else:
+        print(f"{RED}  FAIL{RST}")
+        failed += 1
+
+    # RENAME test
+    print(f"\n{CYN}── RENAME task{RST}")
+    dev.send("NEW TMPTEST")
+    dev.send("ADD TMPTEST ECHO hello")
+    ok = dev.send_wait("RENAME TMPTEST TMPTEST2", "[OK]", timeout_s=5)
+    dev.send("DEL TMPTEST2")
+    if ok:
+        print(f"{GRN}  PASS{RST}")
+        passed += 1
+    else:
+        print(f"{RED}  FAIL{RST}")
+        failed += 1
+
+    # COPY + REMSTEP test
+    print(f"\n{CYN}── COPY task and REMSTEP{RST}")
+    dev.send("NEW CPYSRC")
+    dev.send("ADD CPYSRC ECHO step0")
+    dev.send("ADD CPYSRC DELAY 100")
+    dev.send("ADD CPYSRC ECHO step2")
+    ok_copy = dev.send_wait("COPY CPYSRC CPYDST", "[OK]", timeout_s=5)
+    ok_rem  = dev.send_wait("REMSTEP CPYDST 1",   "[OK]", timeout_s=5)
+    dev.send("SHOW CPYDST")
+    dev.send("DEL CPYSRC")
+    dev.send("DEL CPYDST")
+    if ok_copy and ok_rem:
+        print(f"{GRN}  PASS{RST}")
+        passed += 1
+    else:
+        print(f"{RED}  FAIL{RST}")
+        failed += 1
+
+    # CALL (task chaining) test
+    print(f"\n{CYN}── CALL step (task chaining){RST}")
+    dev.send("NEW SUB1")
+    dev.send("ADD SUB1 ECHO SUB1 running")
+    dev.send("ADD SUB1 DELAY 200")
+    dev.send("NEW CALLER")
+    dev.send("ADD CALLER ECHO before call")
+    dev.send("ADD CALLER CALL SUB1")
+    dev.send("ADD CALLER ECHO after call")
+    ok = dev.send_wait("RUN CALLER", "[DONE]", timeout_s=10)
+    dev.send("DEL SUB1")
+    dev.send("DEL CALLER")
     if ok:
         print(f"{GRN}  PASS{RST}")
         passed += 1

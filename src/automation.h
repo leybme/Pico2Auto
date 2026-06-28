@@ -10,6 +10,8 @@ enum StepType : uint8_t {
   STEP_ENDLOOP,
   STEP_PAR,       // begin parallel block
   STEP_ENDPAR,    // end parallel block (waits for all moves to finish)
+  STEP_CALL,      // call another named task inline
+  STEP_ECHO,      // print a message to serial
 };
 
 // ── Single step ─────────────────────────────────────────────────────────────
@@ -29,8 +31,11 @@ struct AutoStep {
   // STEP_DELAY
   uint32_t delayMs;
 
-  // STEP_LOOP
+  // STEP_LOOP / STEP_MOVE repeat
   uint8_t loopN;
+
+  // STEP_CALL (target task name) / STEP_ECHO (message text)
+  char msg[NAME_LEN];
 };
 
 // ── Named task (up to MAX_STEPS steps) ─────────────────────────────────────
@@ -46,14 +51,18 @@ extern AutoTask       taskReg[MAX_TASKS];
 extern volatile bool  gStop;       // set true to abort current run
 
 // ── API ───────────────────────────────────────────────────────────────────────
-void      autoInit();
-int       autoNew (const char* name);        // >=0 slot, -1 full, -2 duplicate
-bool      autoDel (const char* name);
-bool      autoClr (const char* name);
-bool      autoAdd (const char* name, const AutoStep& s);
-AutoTask* autoFind(const char* name);
-void      autoRun (const char* name);
-void      autoStop();
-bool      autoRunning();
-void      autoSave();
-void      autoLoad();
+void        autoInit();
+int         autoNew    (const char* name);       // >=0 slot, -1 full, -2 duplicate
+bool        autoDel    (const char* name);
+bool        autoClr    (const char* name);
+bool        autoAdd    (const char* name, const AutoStep& s);
+AutoTask*   autoFind   (const char* name);
+bool        autoRename (const char* oldName, const char* newName);
+bool        autoCopy   (const char* src,    const char* dst);
+bool        autoRemStep(const char* name,   int idx);
+void        autoRun    (const char* name);
+void        autoStop   ();
+bool        autoRunning();
+const char* autoCurrentTask();               // nullptr when idle
+void        autoSave();
+void        autoLoad();
